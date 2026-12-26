@@ -166,6 +166,9 @@ const ICO={
   text:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 5h14M12 5v14"/></svg>',
   hand:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 20c4-1 12-6 13-12l-3-2c-2 5-6 8-9 8-2 0-2 4-1 6zM14 4l6 6"/></svg>',
   mind:'<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="5" r="2.4"/><circle cx="18" cy="19" r="2.4"/><path d="M8.3 10.8 15.8 6.2M8.3 13.2l7.5 4.6"/></svg>',
+  pic:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg>',
+  layers:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  file:'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   lock:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>'
 };
 function folderOf(id){return state.folders.find(f=>f.id===id)||null;}
@@ -429,21 +432,182 @@ function downloadNote(note,kind){
   if(kind==="txt")download(base+".txt",new Blob([noteToText(note)],{type:"text/plain;charset=utf-8"}));
   else if(kind==="md")download(base+".md",new Blob([noteToText(note)],{type:"text/markdown;charset=utf-8"}));
   else if(kind==="pdf"){printNote(note);}
-  else if(kind==="png"){
-    const hp=note.pages.find(p=>p.type==="hand");
-    toast("已导出手写页图片");
-    if(hp&&hp.thumb){const a=document.createElement("a");a.download=base+"-手写页.jpg";a.href=hp.thumb;a.click();}
-    else toast("这篇笔记没有手写页");
-  }
 }
-function printNote(note){
+async function printNote(note){
   let h=`<h1>${esc(note.title||"未命名笔记")}</h1><p>${esc(fmtFull(note.updatedAt))}</p>`;
-  note.pages.forEach(p=>{
+  for(const p of note.pages){
     if(p.type==="text")h+=p.html||"";
-    if(p.type==="mind")h+="<h3>思维导图</h3><ul>"+flattenMind(p.data).map(t=>`<li>${esc(t.trim()||"·")}</li>`).join("")+"</ul>";
-    if(p.type==="hand"){const hp=p;h+="<h3>手写页</h3>"+(hp.thumb?`<img src="${hp.thumb}">`:"<p>（无图片）</p>");}
-  });
+    else if(p.type==="mind"){try{const cv=mindPageCanvas(p);h+="<h3>思维导图页</h3>"+(cv?`<img src="${cv.toDataURL("image/png")}">`:"");}catch(e){h+="<h3>思维导图页</h3><ul>"+flattenMind(p.data).map(t=>`<li>${esc(t.trim()||"·")}</li>`).join("")+"</ul>";}}
+    else if(p.type==="hand"){let url=p.thumb;try{const cv=handPageCanvas(p,1200);if(cv)url=cv.toDataURL("image/jpeg",.88);}catch(e){}h+="<h3>手写页</h3>"+(url?`<img src="${url}">`:"<p>（无图片）</p>");}
+  }
   $("#printArea").innerHTML=h;setTimeout(()=>window.print(),60);
+}
+function exportSheet(n){
+  const ap=activePage();const idx=ap?n.pages.indexOf(ap):0;
+  sheet("导出笔记",[
+    {label:"当前页面图片",desc:"PNG · 第 "+(idx>=0?idx+1:1)+" 页",icon:ICO.pic,fn:()=>exportNoteImage(n,"page")},
+    {label:"全部页面长图",desc:"PNG · "+n.pages.length+" 页拼接成一张",icon:ICO.layers,fn:()=>exportNoteImage(n,"all")},
+    {label:"PDF 文档",desc:"打开打印，选择“另存为 PDF”",icon:ICO.file,fn:()=>downloadNote(n,"pdf")},
+    {label:"文本文件 .txt",icon:ICO.text,fn:()=>downloadNote(n,"txt")},
+    {label:"Markdown .md",icon:ICO.text,fn:()=>downloadNote(n,"md")}
+  ]);
+}
+function handPageCanvas(pg,targetW){
+  targetW=targetW||1600;
+  const cv=document.createElement("canvas");
+  const eng=new HandEngine(cv,pg,()=>{});
+  const W=eng.W,H=eng.H;
+  const out=document.createElement("canvas");
+  out.width=targetW;out.height=Math.max(1,Math.round(targetW*H/W));
+  const ctx=out.getContext("2d");
+  ctx.fillStyle="#fff";ctx.fillRect(0,0,out.width,out.height);
+  ctx.save();ctx.scale(out.width/W,out.height/H);
+  eng.renderInto(ctx);ctx.restore();
+  return out;
+}
+function mindPageCanvas(pg){
+  const data=pg.data||{text:"思维导图",children:[]};
+  const FS=17,PAD=16,GAPX=56,GAPY=14,NODEH=38;
+  const mctx=document.createElement("canvas").getContext("2d");
+  const tw=t=>{try{mctx.font="17px sans-serif";const w=mctx.measureText(t||"").width;if(typeof w==="number"&&w>0)return w;}catch(e){}return (t||"").length*FS*0.62;};
+  const nw=t=>Math.max(64,Math.round(tw(t)+PAD*2));
+  function subH(n){const k=n.collapsed?[]:(n.children||[]);if(!k.length)return NODEH;return k.reduce((a,c)=>a+subH(c)+GAPY,0)-GAPY;}
+  const levelW=[],recs=[];
+  function place(n,depth,yTop){
+    const rec={text:n.text||"",depth,w:nw(n.text),h:NODEH,y:yTop,parent:null};
+    recs.push(rec);levelW[depth]=Math.max(levelW[depth]||0,rec.w);
+    const kids=n.collapsed?[]:(n.children||[]);
+    let y=yTop+Math.max(0,(subH(n)-(kids.reduce((a,c)=>a+subH(c)+GAPY,0)-GAPY))/2);
+    kids.forEach(c=>{const ch=subH(c);const cr=place(c,depth+1,y);cr.parent=rec;y+=ch+GAPY;});
+    return rec;
+  }
+  place(data,0,0);
+  const xs=[];let xx=16;levelW.forEach(w=>{xs.push(xx);xx+=w+GAPX;});
+  const totalW=Math.max(320,xx-GAPX+16),totalH=subH(data)+32;
+  recs.forEach(r=>{r.x=xs[r.depth];r.cy=r.y+16+r.h/2;});
+  const cv=document.createElement("canvas");cv.width=totalW;cv.height=totalH;
+  const ctx=cv.getContext("2d");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,cv.width,cv.height);
+  const palette=["#5470C6","#91CC75","#FAC858","#EE6666","#73C0DE","#3BA272","#FC8452","#9A60B4"];
+  ctx.font=FS+"px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+  recs.forEach(r=>{
+    if(!r.parent)return;const p=r.parent;
+    ctx.beginPath();ctx.strokeStyle=palette[Math.min(r.depth,7)];ctx.lineWidth=r.depth<=1?3:2;
+    ctx.moveTo(p.x+p.w,p.cy);ctx.bezierCurveTo(p.x+p.w+GAPX/2,p.cy,r.x-GAPX/2,r.cy,r.x,r.cy);ctx.stroke();
+  });
+  recs.forEach(r=>{
+    const col=palette[Math.min(r.depth,7)];
+    ctx.beginPath();
+    if(ctx.roundRect)ctx.roundRect(r.x,r.y+16,r.w,r.h,10);else ctx.rect(r.x,r.y+16,r.w,r.h);
+    ctx.fillStyle=r.depth===0?col:"#ffffff";ctx.fill();
+    if(r.depth>0){ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke();}
+    ctx.fillStyle=r.depth===0?"#ffffff":"#26292e";
+    ctx.fillText(r.text||"",r.x+r.w/2,r.y+16+r.h/2+1);
+  });
+  return cv;
+}
+function drawTextPageCanvas(pg,targetW){
+  const W=targetW||1200,PAD=56,LH=1.65;
+  const holder=document.createElement("div");holder.innerHTML=pg.html||"";
+  const lines=[];
+  const blockSize={H1:27,H2:22,H3:18,H4:17};
+  function sizeGap(tag){return tag==="H1"?18:tag==="H2"?15:12;}
+  function push(text,size,bold,indent,mt,color){lines.push({text,size,bold,indent:indent||0,mt:mt||size*0.45,color:color||"#26292e"});}
+  function collect(node,depth){
+    if(node.nodeType===3){const t=node.textContent.replace(/\s+/g," ").trim();if(t)push(t,17,false,depth*18);return;}
+    if(node.nodeType!==1)return;
+    const tag=node.tagName.toUpperCase();
+    if(tag==="TABLE"){node.querySelectorAll("tr").forEach(tr=>{const t=[...tr.querySelectorAll("td,th")].map(td=>td.textContent.trim()).join("  ·  ");if(t)push(t,15,false,depth*18);});return;}
+    const isBlock=["P","DIV","LI","BLOCKQUOTE","UL","OL","H1","H2","H3","H4","SECTION","ARTICLE","HEADER","FOOTER","PRE"].includes(tag);
+    if(!isBlock){node.childNodes.forEach(ch=>collect(ch,depth));return;}
+    let own="";const subs=[];
+    node.childNodes.forEach(ch=>{
+      if(ch.nodeType===3)own+=ch.textContent;
+      else if(ch.tagName==="BR")own+=" ";
+      else if(["B","STRONG","I","EM","SPAN","A","U","S","SMALL","SUB","SUP","CODE"].includes(ch.tagName))own+=ch.textContent;
+      else subs.push(ch);
+    });
+    const t=((tag==="LI"?"• ":"")+own).replace(/\s+/g," ").trim();
+    if(t)push(t,blockSize[tag]||17,!!blockSize[tag],depth*18,tag[0]==="H"?sizeGap(tag):undefined,tag==="BLOCKQUOTE"?"#6a6f76":undefined);
+    subs.forEach(ch=>collect(ch,depth+1));
+  }
+  [...holder.childNodes].forEach(n=>collect(n,0));
+  if(!lines.length)push("（空白页）",17,false,0,0,"#9aa0a6");
+  const mctx=document.createElement("canvas").getContext("2d");
+  const mw=(t,size,bold)=>{try{mctx.font=(bold?"bold ":"")+size+"px sans-serif";const w=mctx.measureText(t).width;if(typeof w==="number"&&w>0)return w;}catch(e){}return t.length*size*0.62;};
+  function wrap(text,size,bold,maxW){
+    const words=text.split(/\s+/).filter(Boolean);const out=[];let line="";
+    for(const wd of words){const test=line?line+" "+wd:wd;if(mw(test,size,bold)>maxW&&line){out.push(line);line=wd;}else line=test;}
+    if(line||!out.length)out.push(line);return out;
+  }
+  let totalH=PAD;
+  const laid=lines.map(L=>{const wl=wrap(L.text,L.size,L.bold,Math.max(120,W-PAD*2-L.indent));totalH+=L.mt+wl.length*L.size*LH;return{L,wl};});
+  totalH+=PAD;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=Math.max(160,Math.round(totalH));
+  const ctx=cv.getContext("2d");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,cv.width,cv.height);
+  ctx.textBaseline="top";ctx.textAlign="left";
+  let y=PAD;
+  laid.forEach(o=>{
+    const L=o.L;y+=L.mt;ctx.font=(L.bold?"bold ":"")+L.size+"px sans-serif";ctx.fillStyle=L.color;
+    o.wl.forEach(tx=>{ctx.fillText(tx,PAD+L.indent,y);y+=L.size*LH;});
+  });
+  return cv;
+}
+function textPageCanvasForeign(pg,targetW){
+  return new Promise(resolve=>{
+    let done=false;const fin=v=>{if(!done){done=true;resolve(v);}};
+    try{
+      const W=targetW,PAD=56;
+      const holder=document.createElement("div");
+      holder.innerHTML=pg.html||"";
+      holder.style.cssText="position:absolute;left:-99999px;top:0;width:"+(W-PAD*2)+"px;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:17px;line-height:1.65;color:#26292e;background:#fff;";
+      document.body.appendChild(holder);
+      const H=Math.max(200,holder.scrollHeight||0)+PAD*2;
+      const css="h1{font-size:27px;margin:.55em 0 .35em}h2{font-size:21px;margin:.55em 0 .3em}h3{font-size:17px;margin:.5em 0 .3em}p{margin:.45em 0}ul,ol{margin:.45em 0;padding-left:1.5em}blockquote{border-left:4px solid #c9ccd1;margin:.6em 0;padding:.15em .8em;color:#656a71}table{border-collapse:collapse}td,th{border:1px solid #cfd3d8;padding:4px 9px}img{max-width:100%}a{color:#3a6fd8}";
+      const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:'+(W-PAD*2)+'px;margin:0 auto;padding:'+PAD+'px;font-family:-apple-system,\'PingFang SC\',\'Microsoft YaHei\',sans-serif;font-size:17px;line-height:1.65;color:#26292e;background:#fff"><style>'+css+'</style>'+holder.innerHTML+'</div></foreignObject></svg>';
+      holder.remove();
+      const img=new Image();
+      const timer=setTimeout(()=>fin(null),1500);
+      img.onload=()=>{try{const cv=document.createElement("canvas");cv.width=W;cv.height=H;const ctx2=cv.getContext("2d");ctx2.fillStyle="#fff";ctx2.fillRect(0,0,W,H);ctx2.drawImage(img,0,0,W,H);cv.toDataURL("image/png");clearTimeout(timer);fin(cv);}catch(e){clearTimeout(timer);fin(null);}};
+      img.onerror=()=>{clearTimeout(timer);fin(null);};
+      img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg);
+    }catch(e){fin(null);}
+  });
+}
+async function textPageCanvas(pg,targetW){
+  targetW=targetW||1200;
+  try{const cv=await textPageCanvasForeign(pg,targetW);if(cv)return cv;}catch(e){}
+  return drawTextPageCanvas(pg,targetW);
+}
+async function exportPageCanvas(pg,targetW){
+  targetW=targetW||1200;
+  if(pg.type==="hand")return handPageCanvas(pg,targetW);
+  if(pg.type==="mind")return mindPageCanvas(pg);
+  return textPageCanvas(pg,targetW);
+}
+async function exportNoteImage(note,mode){
+  try{
+    const base=(note.title||"未命名笔记").replace(/[\\/:*?"<>|]/g,"_");
+    const curPg=note.pages.find(p=>p.id===note.activePageId)||note.pages[0];
+    const list=mode==="all"?note.pages:[curPg];
+    const W=1200,GAP=28;
+    const cvs=[];
+    for(const pg of list){const cv=await exportPageCanvas(pg,W);if(cv)cvs.push(cv);}
+    if(!cvs.length){toast("没有可导出的页面");return null;}
+    const hs=cvs.map(c=>Math.round(c.height*W/c.width));
+    const out=document.createElement("canvas");
+    out.width=W;out.height=hs.reduce((a,h)=>a+h+GAP,GAP);
+    const ctx=out.getContext("2d");
+    ctx.fillStyle="#E8EAED";ctx.fillRect(0,0,out.width,out.height);
+    let y=GAP;cvs.forEach((c,idx)=>{ctx.drawImage(c,0,y,W,hs[idx]);y+=hs[idx]+GAP;});
+    const fname=base+(mode==="all"?"-全部页面.png":"-第"+(note.pages.indexOf(curPg)+1)+"页.png");
+    let blob=null;try{if(out.toBlob)blob=await Promise.race([new Promise(r=>out.toBlob(r,"image/png")),new Promise(r=>setTimeout(()=>r(null),800))]);}catch(e){}
+    if(blob){download(fname,blob);}
+    else{const a=document.createElement("a");a.download=fname;a.href=out.toDataURL("image/png");document.body.appendChild(a);a.click();a.remove();}
+    toast("图片已导出");
+    return out;
+  }catch(e){console.error(e);toast("导出失败");return null;}
 }
 async function reminderModal(note){
   const cur=note.reminderAt?new Date(note.reminderAt):null;
@@ -1436,10 +1600,7 @@ function bindGlobal(){
     openMenuNear(e.currentTarget,[
       {label:n.pinned?"取消置顶":"置顶笔记",fn:()=>{n.pinned=!n.pinned;persist(n);renderNoteMeta();renderAll();}},
       {label:"设置提醒",desc:n.reminderAt?fmtFull(n.reminderAt):"",fn:()=>reminderModal(n)},
-      {label:"导出为 PDF（打印）",fn:()=>downloadNote(n,"pdf")},
-      {label:"导出文本 .txt",fn:()=>downloadNote(n,"txt")},
-      {label:"导出 Markdown .md",fn:()=>downloadNote(n,"md")},
-      {label:"导出手写页图片",fn:()=>downloadNote(n,"png")},
+      {label:"导出",desc:"图片 / PDF / 文本",fn:()=>exportSheet(n)},
       {sep:true},
       {label:"移动到文件夹",fn:()=>folderPickSheet(n)},
       {label:n.locked?"锁定":"加密上锁",fn:()=>lockToggle(n)},
