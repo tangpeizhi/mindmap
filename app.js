@@ -60,8 +60,14 @@ function seedState(){
     settings:{theme:"system",defaultPaper:"",viewMode:"grid",sort:"updated",handPrefs:{opacity:1,opacityByPen:{},roundness:30,smoothOnPause:true,eraserSize:34,eraseWhole:true,eraseMarkerOnly:false,lassoInclude:{image:true,text:true,shape:true},favoritePens:["fountain"],favBar:false,toolbarRail:false}}};
 }
 let state;
+function normalizeState(){
+  if(!state||typeof state!=="object")state={};
+  if(!Array.isArray(state.folders))state.folders=[];
+  if(!Array.isArray(state.notes))state.notes=[];
+  state.settings=Object.assign({theme:"system",defaultPaper:"",viewMode:"grid",sort:"updated"},state.settings||{});
+}
 function loadState(){
-  try{const raw=localStorage.getItem(LS_KEY);if(raw){const s=JSON.parse(raw);if(s&&Array.isArray(s.notes)){state=s;return;}}}catch(e){}
+  try{const raw=localStorage.getItem(LS_KEY);if(raw){const s=JSON.parse(raw);if(s&&Array.isArray(s.notes)){state=s;normalizeState();return;}}}catch(e){}
   state=seedState();saveLocal();
 }
 function saveLocal(){
@@ -193,7 +199,7 @@ function filteredNotes(){
     else if(view.startsWith("tag:")){const t=view.slice(4);list=list.filter(n=>(n.tags||[]).includes(t));}
   }
   if(searchQuery){const q=searchQuery.toLowerCase();list=list.filter(n=>plainOf(n).toLowerCase().includes(q));}
-  const s=state.settings.sort||"updated";
+  const s=(state.settings&&state.settings.sort)||"updated";
   list.sort((a,b)=>{
     if(view!=="reminders"){if(a.pinned!==b.pinned)return a.pinned?-1:1;}
     if(s==="created")return b.createdAt-a.createdAt;
@@ -240,7 +246,7 @@ function renderList(){
   const list=filteredNotes();
   $("#listCount").textContent=searchQuery?`找到 ${list.length} 条结果`:`共 ${list.length} 条`;
   const nf=$("#newFolderBtn");if(nf)nf.classList.toggle("hidden",!(view==="all"||view.startsWith("folder:")));
-  const mode=state.settings.viewMode==="grid"?"grid":"list";
+  const mode=((state.settings&&state.settings.viewMode)||"grid")==="grid"?"grid":"list";
   const vt=$("#viewToggleBtn");
   if(vt)vt.innerHTML=mode==="grid"
     ?'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M8.5 6h12M8.5 12h12M8.5 18h12"/><circle cx="4" cy="6" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.4" fill="currentColor" stroke="none"/></svg>'
@@ -399,7 +405,7 @@ function noteActionSheet(id){
     items.push({label:"设置提醒",icon:ICO.bell,desc:n.reminderAt?fmtFull(n.reminderAt):"到期后在提醒页显示",fn:()=>reminderModal(n)});
     items.push({label:n.locked?"锁定笔记":"加密上锁",icon:ICO.lock,desc:n.locked?"打开时需要密码":"用 4 位数字密码保护",fn:()=>lockToggle(n)});
     items.push({label:"复制全文",icon:ICO.text,fn:()=>{navigator.clipboard&&navigator.clipboard.writeText(noteToText(n)).then(()=>toast("全文已复制")).catch(()=>toast("复制失败，请用导出"));}});
-    items.push({label:"归档",icon:ICO.box,fn:()=>{n.archived=!n.archived;n.pinned=false;persist(n);renderAll();toast(n.archived?"已归档":"已取消归档");}});
+    items.push({label:n.archived?"取消归档":"归档",icon:ICO.box,fn:()=>{n.archived=!n.archived;n.pinned=false;persist(n);renderAll();toast(n.archived?"已归档":"已取消归档");}});
     items.push({label:"删除（进回收站）",icon:ICO.trash,danger:true,fn:()=>softDelete(n)});
   }
   sheet(n.title||"未命名笔记",items);
@@ -877,7 +883,7 @@ function showTextPage(p){
 }
 const saveTextDeb=debounce(()=>{const n=curNote(),p=activePage();if(n&&p&&p.type==="text")persist(n);renderList();},500);
 function bindTextEditor(){
-  const ed=$("#richEditor");
+  const ed=$("#richEditor");if(!ed||ed._bound)return;ed._bound=true;
   ed.addEventListener("input",()=>{const n=curNote(),p=activePage();if(!n||!p||p.type!=="text")return;p.html=ed.innerHTML;saveTextDeb();});
   ed.addEventListener("click",e=>{
     const t=e.target;if(!t||!t.textContent)return;
@@ -1470,7 +1476,7 @@ function bindGlobal(){
     const f=e.target.files[0];e.target.value="";if(!f)return;
     try{const data=JSON.parse(await f.text());if(!data||!Array.isArray(data.notes))throw new Error("格式不对");
       if(!await confirmModal("导入备份？","导入将覆盖当前全部本地笔记。","覆盖导入"))return;
-      state=data;saveLocal();closeSettings();closeEditor();renderAll();applyTheme();state.notes.forEach(sbPushNote);toast("导入成功");
+      state=data;normalizeState();saveLocal();closeSettings();closeEditor();renderAll();applyTheme();state.notes.forEach(sbPushNote);toast("导入成功");
     }catch(err){toast("导入失败："+err.message);}
   });
   $("#clearAllBtn").onclick=async()=>{if(await confirmModal("清空全部数据？","本地全部笔记将被删除，无法恢复。","清空全部")){state.notes=[];state.folders=[];saveLocal();closeSettings();closeEditor();renderAll();toast("已清空");}};
