@@ -41,11 +41,13 @@
       <div class="list-title-row">
         <button class="icon-btn menu-btn-mobile" id="menuBtn"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
         <div class="list-title" id="listTitle">全部笔记</div>
-        <button class="icon-btn" id="sortBtn" title="排序方式"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0 3 3m-3-3-3 3"/></svg></button>
-        <button class="icon-btn" id="viewToggleBtn" title="列表/网格切换"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg></button>
-        <button class="icon-btn" id="selectModeBtn" title="多选"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.8 12.3 2.2 2.2 4.2-4.5"/></svg></button>
+        <button class="icon-btn hidden" id="sortBtn" title="排序方式"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 4v13m0 0-3-3m3 3 3-3M17 20V7m0 0 3 3m-3-3-3 3"/></svg></button>
+        <button class="icon-btn hidden" id="selectModeBtn" title="多选"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="m8.8 12.3 2.2 2.2 4.2-4.5"/></svg></button>
+        <button class="icon-btn" id="viewToggleBtn" title="书架视图/列表视图切换"></button>
+        <button class="icon-btn" id="searchToggleBtn" title="搜索"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
+        <button class="icon-btn" id="moreTopBtn" title="新建笔记等更多操作" style="position:relative"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="1.9"/><circle cx="12" cy="5" r="1.9"/><circle cx="19" cy="5" r="1.9"/><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/><circle cx="5" cy="19" r="1.9"/><circle cx="12" cy="19" r="1.9"/><circle cx="19" cy="19" r="1.9"/></svg><span id="moreTopDot" class="red-dot hidden"></span></button>
       </div>
-      <div class="search-bar">
+      <div class="search-bar hidden" id="searchBar">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#8A8D93" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
         <input id="searchInput" type="search" placeholder="搜索笔记、标签…">
         <button id="clearSearchBtn" class="hidden" style="color:var(--sub);font-size:16px;line-height:1">✕</button>
@@ -75,10 +77,14 @@
     <div id="editorMain" class="hidden" style="display:flex;flex-direction:column;flex:1;min-height:0">
       <div class="ed-top">
         <button class="icon-btn ed-back" id="edBackBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button class="ed-title-label" id="edTitleLabel" title="点击重命名">未命名笔记</button>
         <span class="save-state" id="saveState">已保存</span><span class="sp"></span>
-        <button class="icon-btn" id="remindTopBtn" title="设置提醒"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15zM10 21a2 2 0 0 0 4 0"/></svg></button>
-        <button class="icon-btn" id="pinTopBtn" title="置顶"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg></button>
-        <button class="icon-btn" id="noteMenuBtn" title="更多"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        <button class="icon-btn hidden" id="remindTopBtn" title="设置提醒"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15zM10 21a2 2 0 0 0 4 0"/></svg></button>
+        <button class="icon-btn hidden" id="pinTopBtn" title="置顶"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4h6l-1 6 4 4H6l4-4zM12 14v6"/></svg></button>
+        <button class="icon-btn" id="addPageQuickBtn" title="添加页面"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="icon-btn" id="findInNoteBtn" title="页内搜索"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg></button>
+        <button class="icon-btn" id="pagesOverviewBtn" title="页面总览"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="3" width="9" height="18" rx="2"/><path d="M16 8h4v13H10"/></svg></button>
+        <button class="icon-btn" id="noteMenuBtn" title="更多" style="position:relative"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="1.9"/><circle cx="12" cy="5" r="1.9"/><circle cx="19" cy="5" r="1.9"/><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/><circle cx="5" cy="19" r="1.9"/><circle cx="12" cy="19" r="1.9"/><circle cx="19" cy="19" r="1.9"/></svg><span id="noteMenuDot" class="red-dot hidden"></span></button>
       </div>
       <div class="ed-title-wrap"><input id="noteTitle" placeholder="标题" autocomplete="off"></div>
       <div class="ed-meta">
@@ -132,36 +138,53 @@
       <!-- 手写页 -->
       <div class="page-body hidden" id="pageHand">
         <div class="hand-wrap">
-          <div class="hand-bar" id="handBar">
-            <div class="hand-group" id="penGroup" title="笔型">
-              <button class="hbtn on" data-pen="fountain">✒钢笔</button>
-              <button class="hbtn" data-pen="ballpoint">圆珠笔</button>
-              <button class="hbtn" data-pen="brush">毛笔</button>
-              <button class="hbtn" data-pen="pencil">铅笔</button>
-              <button class="hbtn" data-pen="marker">荧光笔</button>
+                    <div class="hand-bar" id="handBar">
+            <button class="hbtn" id="handUndo" title="撤销">↩</button>
+            <button class="hbtn" id="handRedo" title="重做">↪</button>
+            <span class="rt-sep"></span>
+            <div class="hand-group" id="penGroup" title="笔型（点击切换书写）">
+              <button class="hbtn on" data-pen="fountain" title="钢笔（压感变宽）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2.5 17 14l-5 7-5-7z"/><circle cx="12" cy="13" r="1.5"/><path d="M12 14.5V21"/></svg></button>
+              <button class="hbtn" data-pen="ballpoint" title="圆珠笔"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l1.2-3.8L16.5 4.9a2 2 0 0 1 2.9 0l.7.7a2 2 0 0 1 0 2.9L8.8 19.8z"/><path d="M14.5 6.9l2.6 2.6"/></svg></button>
+              <button class="hbtn" data-pen="pencil" title="铅笔"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l4.2-1L20 7.2 16.8 4 5 15.8z"/><path d="M13.8 7l3.2 3.2M4 20l3-3"/></svg></button>
+              <button class="hbtn" data-pen="brush" title="毛笔"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M14.5 3.5c2.8.8 4.7 3.2 4.3 6l-8.2 2.2c.8-3.8 2.1-6.5 3.9-8.2z"/><path d="M10.6 11.7 4 20.5c2.8.2 5.8-1.2 7.4-4.1.5-1 0-3-.8-4.7z"/></svg></button>
+              <button class="hbtn" data-pen="marker" title="荧光笔"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="8" y="2.8" width="6.5" height="11" rx="1.2"/><path d="M8.6 13.8 6.8 20h9l-1.8-6.2"/><circle cx="11.2" cy="9" r="1.4"/></svg></button>
             </div>
+            <span class="rt-sep"></span>
             <div class="hand-group" id="handToolGroup" title="工具">
-              <button class="hbtn on" data-htool="draw">✍书写</button>
-              <button class="hbtn danger" data-htool="eraser">橡皮擦</button>
-              <button class="hbtn" data-htool="lasso">套索</button>
-              <button class="hbtn" data-htool="text">T文本</button>
-              <button class="hbtn" data-htool="shape">◇形状</button>
-              <button class="hbtn" id="handImageBtn" title="插入图片">🖼</button>
+              <button class="hbtn on" data-htool="draw" title="书写"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20c3-.5 8-3.5 10-8l-2.5-2.5C9 13 6 16.5 4 20z"/><path d="M13.5 5.5 19 11"/></svg></button>
+              <button class="hbtn danger" data-htool="eraser" title="橡皮擦"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M8.5 15.5 15 5.2a1.9 1.9 0 0 1 2.7 0l2 2a1.9 1.9 0 0 1 0 2.7l-6.2 6.1H9.8z"/><path d="M4.5 20h15"/></svg></button>
+              <button class="hbtn" data-htool="lasso" title="套索选择"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3.5 3.5"/></svg></button>
+              <button class="hbtn" data-htool="text" title="插入文本框"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="4.5" width="17" height="15" rx="4.5"/><path d="M8 9.2h8M12 9.2v6.6"/></svg></button>
+              <button class="hbtn" data-htool="shape" title="形状"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="12.5" r="7.5"/><path d="M11 5a7.5 7.5 0 0 1 0 15z" fill="currentColor" stroke="none" opacity=".28"/></svg></button>
+              <button class="hbtn" id="handImageBtn" title="插入图片"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m5 17 4.5-4.5 3 3L17 11l2 2"/></svg></button>
             </div>
+            <span class="rt-sep"></span>
+            <button class="hbtn" id="handColorBtn" title="笔的颜色"><span id="handColorDot" style="width:17px;height:17px;border-radius:50%;background:#1a1a1e;border:2px solid var(--line);display:inline-block"></span></button>
+            <div class="hand-group" id="handColorGroup"></div>
             <div class="hand-group hidden" id="shapeGroup">
               <button class="hbtn on" data-shape="line">直线</button><button class="hbtn" data-shape="rect">矩形</button><button class="hbtn" data-shape="circle">圆形</button>
             </div>
-            <div class="hand-group" id="handColorGroup"></div>
-            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub)">粗细<input type="range" id="handWidth" min="2" max="26" value="6"><span id="handWidthVal">6</span></span>
-            <select id="handPaperSel" title="纸张模板" style="border:1px solid var(--line);border-radius:10px;padding:6px 7px;background:var(--card2);font-size:12.5px;font-weight:600">
-              <option value="blank">空白纸</option><option value="lined">横线纸</option><option value="grid">方格纸</option><option value="dot">点阵纸</option><option value="cornell">康奈尔纸</option>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);flex:none">粗细<input type="range" id="handWidth" min="2" max="26" value="6"><span id="handWidthVal">6</span></span>
+            <span class="rt-sep"></span>
+            <button class="hbtn" id="handZoomBtn" title="页面缩放"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 8v5M8 10.5h5"/></svg></button>
+            <button class="hbtn" id="handOcrBtn" title="手写转文字（OCR）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5 5.5 16 15.8 5.7a1.9 1.9 0 0 1 2.7 0l.8.8a1.9 1.9 0 0 1 0 2.7L9 19.5z"/><path d="M18.5 3v3.5M16.8 4.8h3.5"/></svg></button>
+            <button class="hbtn" id="handMicBtn" title="语音输入转文字"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.8 21h6.4"/></svg></button>
+            <button class="hbtn" id="handPatternBtn" title="纸张模板与颜色"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 15l6-6M9 20l7-7M14 20l6-6M4 10l3-3"/></svg></button>
+            <select id="handPaperSel" title="纸张模板" style="border:1px solid var(--line);border-radius:10px;padding:6px 7px;background:var(--card2);font-size:12.5px;font-weight:600;flex:none">
+              <option value="blank">空白纸</option><option value="lined-wide">宽横格</option><option value="lined-narrow">窄横格</option><option value="lined">横线纸</option><option value="dot">点阵纸</option><option value="grid-small">小格纹</option><option value="grid-medium">中格纹</option><option value="grid-large">大格纹</option><option value="lined-margin">红边横线</option><option value="fourline">四线格</option><option value="tianzige">田字格</option><option value="dayplan">日计划</option><option value="weekplan">周计划</option><option value="checklist">清单纸</option><option value="cornell">康奈尔纸</option>
             </select>
-            <div class="hand-group">
-              <button class="hbtn" id="handUndo" title="撤销">↩撤销</button>
-              <button class="hbtn" id="handRedo" title="重做">↪重做</button>
-              <button class="hbtn" id="handClear" title="清空本页">清空</button>
-              <button class="hbtn" id="handExport" title="导出PNG图片">导出PNG</button>
+            <span class="rt-sep"></span>
+            <div class="hand-group" title="文本框文字样式" style="flex:none">
+              <select id="handTextSize" style="border:none;background:none;font-size:12.5px;font-weight:700;outline:none;cursor:pointer">
+                <option value="20">20</option><option value="26">26</option><option value="32" selected>32</option><option value="42">42</option><option value="56">56</option>
+              </select>
+              <button class="hbtn" id="handTxtBold" title="加粗文字"><b>B</b></button>
+              <button class="hbtn" id="handTxtItalic" title="斜体文字"><i>I</i></button>
+              <button class="hbtn" id="handTxtUnderline" title="下划线文字"><u>U</u></button>
             </div>
+            <span class="rt-sep"></span>
+            <button class="hbtn" id="handClear" title="清空本页">清空</button>
+            <button class="hbtn" id="handExport" title="导出PNG图片">导出PNG</button>
           </div>
           <div class="lasso-bar hidden" id="lassoBar">
             <span style="flex:1">已套索选中内容，可拖动移动</span>
@@ -232,6 +255,9 @@
 <div id="toast"></div>
 <div id="printArea"></div>
 <input type="file" id="genericFile" accept="image/*" class="hidden">
+<input type="file" id="importImageFile" accept="image/*" class="hidden">
+<input type="file" id="pdfFile" accept="application/pdf,.pdf" class="hidden">
+<input type="file" id="hinoteFile" accept=".hinote,.zip,.json,.txt,.md,.html,application/json,text/plain,text/markdown" class="hidden">
 <input type="file" id="importFile" accept="application/json,.json" class="hidden">
 <script src="hand.js"></script>
 <script src="app.js"></script>

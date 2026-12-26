@@ -1,7 +1,17 @@
 /* 手写引擎：矢量笔画 + 套索 + 多笔型 + 纸张模板（数据挂在 page 对象上） */
 (function(){
 "use strict";
-const W=900,H=1200,DPR=2;
+const DPR=2;
+function dimsFor(page){
+  if(page&&page.pw&&page.ph)return{W:Math.round(page.pw),H:Math.round(page.ph)};
+  if(page&&page.landscape)return{W:1200,H:900};
+  return{W:900,H:1200};
+}
+function isDarkColor(c){
+  if(!c||c.charAt(0)!=="#")return false;
+  const n=parseInt(c.slice(1),16);if(isNaN(n))return false;
+  const r=(n>>16)&255,g=(n>>8)&255,b=n&255;return (r*299+g*587+b*114)/1000<128;
+}
 const PEN_TYPES={
   fountain:{label:"钢笔", wMul:1,   alpha:1,   comp:"source-over"},
   ballpoint:{label:"圆珠笔",wMul:.75,alpha:.95, comp:"source-over"},
@@ -20,11 +30,28 @@ class HandEngine{
     this.tool="draw"; this.penType="fountain"; this.shape="line";
     this.color="#1a1a1e"; this.width=6;
     this.drawing=false; this.cur=null; this.paper=page.paper||"blank";
+    this.txtSize=32; this.txtBold=false; this.txtItalic=false; this.txtUnderline=false; this.txtColor="#1a1a1e";
     this.selStrokes=new Set(); this.selItems=new Set();
     this.lassoRect=null; this.draggingSel=null; this.shapePreview=null;
     this.undoStack=[]; this.redoStack=[];
-    canvas.width=W*DPR; canvas.height=H*DPR; canvas.style.aspectRatio=W+"/"+H;
+    const d=dimsFor(page); this.W=d.W; this.H=d.H;
+    canvas.width=this.W*DPR; canvas.height=this.H*DPR; canvas.style.aspectRatio=this.W+"/"+this.H;
     this.bind(); this.render();
+  }
+  loadPage(page){
+    this.page=page; this.paper=page.paper||"blank";
+    const d=dimsFor(page); this.W=d.W; this.H=d.H;
+    this.cv.width=this.W*DPR; this.cv.height=this.H*DPR; this.cv.style.aspectRatio=this.W+"/"+this.H;
+    this.undoStack=[]; this.redoStack=[]; this._beforeSnap=null;
+    this.lassoRect=null; this.draggingSel=null; this.shapePreview=null; this.cur=null; this.drawing=false;
+    this.clearSel(); this.render();
+  }
+  applyTextStyleToSelected(){
+    const targets=this.page.items.filter(it=>it.type==="text"&&this.selItems.has(it.id));
+    if(!targets.length)return;
+    this.beginHistory();
+    targets.forEach(it=>{it.bold=this.txtBold;it.italic=this.txtItalic;it.underline=this.txtUnderline;it.size=this.txtSize;it.color=this.txtColor;});
+    this.endHistory();this.render();
   }
   snapshot(){return JSON.stringify({s:this.page.strokes,i:this.page.items});}
   commit(){this.undoStack.push(this._lastSnap||this.snapshotBefore());this.redoStack=[];this.snapshotBefore();this.onChange();}
@@ -39,7 +66,7 @@ class HandEngine{
   clearSel(){this.selStrokes.clear();this.selItems.clear();this.onSelection(false);}
 
   /* ---------- 坐标 ---------- */
-  pos(e){const r=this.cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+  pos(e){const r=this.cv.getBoundingClientRect();return{x:(e.clientX-r.left)*this.W/r.width,y:(e.clientY-r.top)*this.H/r.height};}
 
   bind(){
     const cv=this.cv;
@@ -63,7 +90,7 @@ class HandEngine{
     }
     if(this.tool==="text"){
       const txt=prompt("输入要插入的文字：","");
-      if(txt&&txt.trim()){this.page.items.push({id:uid(),type:"text",x:p.x,y:p.y,text:txt.trim(),color:this.color,size:30});this.endHistory();}
+      if(txt&&txt.trim()){this.page.items.push({id:uid(),type:"text",x:p.x,y:p.y,text:txt.trim(),color:this.txtColor||this.color,size:this.txtSize||32,bold:this.txtBold,italic:this.txtItalic,underline:this.txtUnderline});this.endHistory();}
       else this._beforeSnap=null;
       this.render(); return;
     }
@@ -172,31 +199,69 @@ class HandEngine{
     this.clearSel();newStrokes.forEach(s=>this.selStrokes.add(s.id));newItems.forEach(i=>this.selItems.add(i.id));this.onSelection(true);
     this.endHistory();this.render();
   }
-  addImage(dataUrl){
+  addImage(dataUrl,atX,atY){
     const img=new Image();
-    img.onload=()=>{this.beginHistory();const w=440,h=Math.round(440*img.naturalHeight/Math.max(1,img.naturalWidth));
-      this.page.items.push({id:uid(),type:"image",x:(W-w)/2,y:120,w,h,src:dataUrl});this.endHistory();this.render();};
+    img.onload=()=>{
+      let w=Math.round(this.W*0.82),h=Math.round(w*img.naturalHeight/Math.max(1,img.naturalWidth));
+      if(h>this.H*0.86){h=Math.round(this.H*0.86);w=Math.round(h*img.naturalWidth/Math.max(1,img.naturalHeight));}
+      this.beginHistory();
+      this.page.items.push({id:uid(),type:"image",x:atX!=null?atX:(this.W-w)/2,y:atY!=null?atY:Math.max(30,(this.H-h)/2),w,h,src:dataUrl});
+      this.endHistory();this.render();};
     img.src=dataUrl;
   }
   /* ---------- 渲染 ---------- */
   drawPaper(ctx){
-    ctx.fillStyle="#FFFFFF";ctx.fillRect(0,0,W,H);
-    const p=this.paper;
-    if(p==="lined"||p==="cornell"){
-      ctx.strokeStyle="rgba(120,150,200,.35)";ctx.lineWidth=1.4;ctx.beginPath();
-      for(let y=72;y<H;y+=56){ctx.moveTo(0,y);ctx.lineTo(W,y);}ctx.stroke();
+    const W=this.W,H=this.H;
+    const pc=(this.page.paperColor)||"#FFFFFF";
+    ctx.fillStyle=pc;ctx.fillRect(0,0,W,H);
+    const dark=isDarkColor(pc);
+    const line=dark?"rgba(255,255,255,.32)":"rgba(110,140,190,.38)";
+    const faint=dark?"rgba(255,255,255,.18)":"rgba(110,140,190,.22)";
+    const red=dark?"rgba(255,130,110,.65)":"rgba(220,90,60,.55)";
+    const subInk=dark?"rgba(255,255,255,.55)":"rgba(90,100,120,.6)";
+    const p=this.paper||"blank";
+    const hlines=(sp,y0,x0,x1)=>{ctx.strokeStyle=line;ctx.lineWidth=1.3;ctx.beginPath();for(let y=y0;y<=H;y+=sp){ctx.moveTo(x0,y);ctx.lineTo(x1,y);}ctx.stroke();};
+    const grid=(sp)=>{ctx.strokeStyle=faint;ctx.lineWidth=1;ctx.beginPath();for(let x=0;x<=W;x+=sp){ctx.moveTo(x,0);ctx.lineTo(x,H);}for(let y=0;y<=H;y+=sp){ctx.moveTo(0,y);ctx.lineTo(W,y);}ctx.stroke();};
+    if(p==="lined-wide")hlines(78);
+    else if(p==="lined-narrow")hlines(42);
+    else if(p==="lined")hlines(56);
+    else if(p==="lined-margin"){hlines(56);ctx.strokeStyle=red;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(96,0);ctx.lineTo(96,H);ctx.stroke();}
+    else if(p==="grid-small")grid(28);
+    else if(p==="grid-medium")grid(54);
+    else if(p==="grid-large")grid(90);
+    else if(p==="grid")grid(44);
+    else if(p==="dot"){ctx.fillStyle=dark?"rgba(255,255,255,.4)":"rgba(90,110,150,.45)";for(let x=24;x<W;x+=36)for(let y=24;y<H;y+=36){ctx.beginPath();ctx.arc(x,y,2.2,0,7);ctx.fill();}}
+    else if(p==="fourline"){
+      for(let gy=90;gy<H;gy+=132){ctx.strokeStyle=line;ctx.lineWidth=1.4;ctx.beginPath();[0,26,78,104].forEach(dy=>{ctx.moveTo(0,gy+dy);ctx.lineTo(W,gy+dy);});ctx.stroke();
+        ctx.strokeStyle=faint;ctx.setLineDash([8,7]);ctx.beginPath();ctx.moveTo(0,gy+52);ctx.lineTo(W,gy+52);ctx.stroke();ctx.setLineDash([]);}
     }
-    if(p==="grid"){
-      ctx.strokeStyle="rgba(120,150,200,.30)";ctx.lineWidth=1;ctx.beginPath();
-      for(let x=0;x<=W;x+=44){ctx.moveTo(x,0);ctx.lineTo(x,H);}
-      for(let y=0;y<=H;y+=44){ctx.moveTo(0,y);ctx.lineTo(W,y);}ctx.stroke();
+    else if(p==="tianzige"){
+      const s2=150;ctx.strokeStyle=line;ctx.lineWidth=1.6;ctx.strokeRect(20,20,W-40,H-40);ctx.beginPath();
+      for(let x=20+s2;x<W-20;x+=s2){ctx.moveTo(x,20);ctx.lineTo(x,H-20);}for(let y=20+s2;y<H-20;y+=s2){ctx.moveTo(20,y);ctx.lineTo(W-20,y);}ctx.stroke();
+      ctx.strokeStyle=faint;ctx.setLineDash([7,7]);ctx.beginPath();
+      for(let gx=20;gx<W-20-s2+1;gx+=s2){ctx.moveTo(gx+s2/2,20);ctx.lineTo(gx+s2/2,Math.min(H-20,20+s2));}
+      for(let gy=20;gy<H-20-s2+1;gy+=s2){ctx.moveTo(20,gy+s2/2);ctx.lineTo(Math.min(W-20,20+s2),gy+s2/2);}ctx.stroke();ctx.setLineDash([]);
     }
-    if(p==="dot"){
-      ctx.fillStyle="rgba(90,110,150,.45)";
-      for(let x=24;x<W;x+=36)for(let y=24;y<H;y+=36){ctx.beginPath();ctx.arc(x,y,2.2,0,7);ctx.fill();}
+    else if(p==="dayplan"){
+      ctx.fillStyle=faint;ctx.fillRect(0,0,W,84);ctx.fillStyle=subInk;ctx.font="600 30px sans-serif";ctx.fillText("今日计划",28,54);
+      hlines(64,148,130,W);ctx.strokeStyle=line;ctx.beginPath();ctx.moveTo(130,84);ctx.lineTo(130,H);ctx.stroke();
+      ctx.font="22px sans-serif";ctx.fillStyle=subInk;let hr=6;for(let y=140;y<H-10;y+=64){ctx.fillText(String(hr).padStart(2,"0")+":00",26,y+8);hr++;}
     }
-    if(p==="cornell"){
-      ctx.strokeStyle="rgba(220,90,60,.55)";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(250,0);ctx.lineTo(250,H);ctx.stroke();
+    else if(p==="weekplan"){
+      ctx.fillStyle=faint;ctx.fillRect(0,0,W,70);ctx.fillStyle=subInk;ctx.font="600 26px sans-serif";
+      const labels=["一","二","三","四","五","六","日"];const cw=W/7;
+      labels.forEach((t,i)=>ctx.fillText("周"+t,i*cw+cw/2-26,46));
+      ctx.strokeStyle=line;ctx.lineWidth=1.4;ctx.beginPath();
+      for(let i=0;i<=7;i++){ctx.moveTo(Math.round(i*cw),70);ctx.lineTo(Math.round(i*cw),H);}
+      for(let y=70;y<=H;y+=110){ctx.moveTo(0,y);ctx.lineTo(W,y);}ctx.stroke();
+    }
+    else if(p==="checklist"){
+      hlines(66);ctx.strokeStyle=line;ctx.lineWidth=1.8;
+      for(let y=66;y-30<H;y+=66){ctx.strokeRect(34,y-30,26,26);}
+    }
+    else if(p==="cornell"){
+      hlines(56);ctx.strokeStyle=red;ctx.lineWidth=2;ctx.beginPath();const mx=Math.round(W*0.28);ctx.moveTo(mx,0);ctx.lineTo(mx,H);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(0,H-120);ctx.lineTo(W,H-120);ctx.stroke();
     }
   }
   drawStroke(ctx,st){
@@ -220,9 +285,14 @@ class HandEngine{
   drawItem(ctx,it){
     ctx.save();
     if(it.type==="text"){
-      ctx.fillStyle=it.color||"#1a1a1e";ctx.font="600 "+(it.size||30)+"px 'PingFang SC','Microsoft YaHei',sans-serif";
+      const sz=it.size||32;
+      ctx.fillStyle=it.color||"#1a1a1e";
+      ctx.font=(it.italic?"italic ":"")+(it.bold?"700 ":"600 ")+sz+"px 'PingFang SC','Microsoft YaHei',sans-serif";
       ctx.globalAlpha=.92;
-      String(it.text).split("\n").forEach((ln,idx)=>ctx.fillText(ln,it.x,it.y+idx*(it.size||30)*1.3));
+      String(it.text).split("\n").forEach((ln,idx)=>{
+        const yy=it.y+idx*sz*1.3;ctx.fillText(ln,it.x,yy);
+        if(it.underline){const wdt=ctx.measureText(ln).width;ctx.strokeStyle=it.color;ctx.lineWidth=Math.max(1.5,sz/14);ctx.beginPath();ctx.moveTo(it.x,yy+5);ctx.lineTo(it.x+wdt,yy+5);ctx.stroke();}
+      });
     }else if(it.type==="shape"){
       ctx.strokeStyle=it.color;ctx.lineWidth=it.width||3;ctx.globalAlpha=.95;
       ctx.beginPath();
@@ -263,9 +333,8 @@ class HandEngine{
     const a=document.createElement("a");a.download="手写笔记.png";a.href=this.cv.toDataURL("image/png");a.click();
   }
   thumb(){
-    try{const t=document.createElement("canvas");t.width=360;t.height=480;const c=t.getContext("2d");
-      this.page.items.forEach(it=>{if(it._img){/* 缩略图里图片先不画，避免异步 */}});
-      c.fillStyle="#fff";c.fillRect(0,0,360,480);c.save();c.scale(360/W,480/H);
+    try{const t=document.createElement("canvas");t.width=360;t.height=Math.max(200,Math.round(360*this.H/this.W));const c=t.getContext("2d");
+      c.fillStyle="#fff";c.fillRect(0,0,t.width,t.height);c.save();c.scale(360/this.W,t.height/this.H);
       // 简化：离屏完整重绘一次（不含选中框）
       const keepS=new Set(this.selStrokes),keepI=new Set(this.selItems);this.selStrokes.clear();this.selItems.clear();
       const main=this.ctx;this.ctx=c;const oldRect=this.lassoRect;this.lassoRect=null;
@@ -278,5 +347,5 @@ class HandEngine{
     this.page.items.forEach(it=>this.drawItem(ctx,it));
   }
 }
-window.HandEngine=HandEngine;window.PEN_TYPES=PEN_TYPES;window.HAND_W=W;window.HAND_H=H;
+window.HandEngine=HandEngine;window.PEN_TYPES=PEN_TYPES;window.handDimsFor=dimsFor;window.isDarkPaperColor=isDarkColor;
 })();
