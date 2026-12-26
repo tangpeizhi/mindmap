@@ -164,8 +164,9 @@
             <div class="hand-group hidden" id="shapeGroup">
               <button class="hbtn on" data-shape="line">直线</button><button class="hbtn" data-shape="rect">矩形</button><button class="hbtn" data-shape="circle">圆形</button>
             </div>
-            <span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);flex:none">粗细<input type="range" id="handWidth" min="2" max="26" value="6"><span id="handWidthVal">6</span></span>
+            <span class="hand-width-lab" style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--sub);flex:none">粗细<input type="range" id="handWidth" min="2" max="26" value="6"><span id="handWidthVal">6</span></span>
             <span class="rt-sep"></span>
+            <button class="hbtn" id="handRailBtn" title="工具栏位置：顶部/左侧竖排"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M8.5 4v16" stroke-width="3.2"/></svg></button>
             <button class="hbtn" id="handZoomBtn" title="页面缩放"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 8v5M8 10.5h5"/></svg></button>
             <button class="hbtn" id="handOcrBtn" title="手写转文字（OCR）"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 19.5 5.5 16 15.8 5.7a1.9 1.9 0 0 1 2.7 0l.8.8a1.9 1.9 0 0 1 0 2.7L9 19.5z"/><path d="M18.5 3v3.5M16.8 4.8h3.5"/></svg></button>
             <button class="hbtn" id="handMicBtn" title="语音输入转文字"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="9" y="2.8" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.8 21h6.4"/></svg></button>
@@ -191,7 +192,7 @@
             <button id="lassoCopy">复制</button><button id="lassoDelete" class="red">删除</button><button id="lassoCancel">取消选择</button>
           </div>
           <div class="hand-hint" id="handHint">✍ 用鼠标/手指/手写笔在纸上写字；套索可以框选笔画后移动、复制、删除。</div>
-          <div class="hand-stage-wrap"><canvas id="handCanvas"></canvas></div>
+          <div class="hand-stage-wrap"><div id="favRail" class="fav-rail hidden"></div><canvas id="handCanvas"></canvas></div>
         </div>
       </div>
 

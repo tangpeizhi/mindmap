@@ -57,7 +57,7 @@ function seedState(){
   return{v:2,folders:[
       {id:"f_study",name:"学习",color:"#007DFF"},{id:"f_work",name:"工作",color:"#FF7A18"},{id:"f_inspire",name:"灵感",color:"#E8A317"}],
     notes:[welcome,meet,plan],
-    settings:{theme:"system",defaultPaper:"",viewMode:"grid",sort:"updated"}};
+    settings:{theme:"system",defaultPaper:"",viewMode:"grid",sort:"updated",handPrefs:{opacity:1,opacityByPen:{},roundness:30,smoothOnPause:true,eraserSize:34,eraseWhole:true,eraseMarkerOnly:false,lassoInclude:{image:true,text:true,shape:true},favoritePens:["fountain"],favBar:false,toolbarRail:false}}};
 }
 let state;
 function loadState(){
@@ -957,6 +957,214 @@ function applyHandZoom(){
   cv.style.width=Math.round(540*sc)+"px";
   cv.style.maxWidth=sc>1?"none":"100%";
 }
+const PEN_PALETTE=["#E84026","#F5C400","#3FA34D","#2FA3E0","#5B4BD6","#1A1A1E"];
+const PEN_NAMES={fountain:"钢笔",ballpoint:"圆珠笔",brush:"秀丽笔",pencil:"HB 铅笔",marker:"荧光笔"};
+const PEN_SVGS={
+  fountain:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2.5 17 14l-5 7-5-7z"/><circle cx="12" cy="13" r="1.5"/><path d="M12 14.5V21"/></svg>',
+  ballpoint:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l1.2-3.8L16.5 4.9a2 2 0 0 1 2.9 0l.7.7a2 2 0 0 1 0 2.9L8.8 19.8z"/><path d="M14.5 6.9l2.6 2.6"/></svg>',
+  pencil:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 20l4.2-1L20 7.2 16.8 4 5 15.8z"/><path d="M13.8 7l3.2 3.2M4 20l3-3"/></svg>',
+  brush:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M14.5 3.5c2.8.8 4.7 3.2 4.3 6l-8.2 2.2c.8-3.8 2.1-6.5 3.9-8.2z"/><path d="M10.6 11.7 4 20.5c2.8.2 5.8-1.2 7.4-4.1.5-1 0-3-.8-4.7z"/></svg>',
+  marker:'<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="8" y="2.8" width="6.5" height="11" rx="1.2"/><path d="M8.6 13.8 6.8 20h9l-1.8-6.2"/><circle cx="11.2" cy="9" r="1.4"/></svg>'
+};
+function handPrefs(){
+  const d={opacity:1,opacityByPen:{},roundness:30,smoothOnPause:true,eraserSize:34,eraseWhole:true,eraseMarkerOnly:false,lassoInclude:{image:true,text:true,shape:true},favoritePens:["fountain"],favBar:false,toolbarRail:false};
+  state.settings.handPrefs=Object.assign(d,state.settings.handPrefs||{});
+  if(!state.settings.handPrefs.opacityByPen)state.settings.handPrefs.opacityByPen={};
+  state.settings.handPrefs.lassoInclude=Object.assign({image:true,text:true,shape:true},state.settings.handPrefs.lassoInclude||{});
+  if(!Array.isArray(state.settings.handPrefs.favoritePens))state.settings.handPrefs.favoritePens=["fountain"];
+  return state.settings.handPrefs;
+}
+function saveHandPrefs(){
+  const hp=handPrefs();const e=handEngine;
+  if(e){hp.opacity=e.opacity;hp.opacityByPen[e.penType]=e.opacity;hp.roundness=e.roundness;hp.smoothOnPause=e.smoothOnPause;hp.eraserSize=e.eraserSize;hp.eraseWhole=e.eraseWhole;hp.eraseMarkerOnly=e.eraseMarkerOnly;hp.lassoInclude=JSON.parse(JSON.stringify(e.lassoInclude));}
+  saveLocal();
+}
+function applyHandPrefsToEngine(){
+  const eng=handEngine;if(!eng)return;const hp=handPrefs();
+  eng.opacity=(hp.opacityByPen&&hp.opacityByPen[eng.penType]!=null)?hp.opacityByPen[eng.penType]:(hp.opacity==null?1:hp.opacity);
+  eng.roundness=hp.roundness;eng.smoothOnPause=hp.smoothOnPause;eng.eraserSize=hp.eraserSize;eng.eraseWhole=hp.eraseWhole;eng.eraseMarkerOnly=hp.eraseMarkerOnly;eng.lassoInclude=hp.lassoInclude;
+  const wrap=document.querySelector(".hand-wrap");if(wrap)wrap.classList.toggle("rail-left",!!hp.toolbarRail);
+  renderFavRail();
+}
+function switchHtml(id,on,label){
+  return `<div class="set-row" style="border-top:1px solid var(--line);padding:13px 2px"><span class="lab" style="font-size:15px;flex:1">${esc(label)}</span><button type="button" class="switch ${on?"on":""}" id="${id}" aria-pressed="${on}"></button></div>`;
+}
+function bindSwitch(card,id,onChange){
+  const el=card.querySelector("#"+id);if(!el)return;
+  el.onclick=()=>{const v=!el.classList.contains("on");el.classList.toggle("on",v);el.setAttribute("aria-pressed",v);onChange(v);};
+}
+function taperedSliderHtml(id,min,max,val){
+  return `<div class="wedge-wrap"><div class="wedge-track"></div><input type="range" class="wedge-input" id="${id}" min="${min}" max="${max}" step="1" value="${val}"></div>`;
+}
+function hexToRgba(hex,a){
+  const n=parseInt(String(hex||"#000000").replace("#",""),16);
+  if(isNaN(n))return "rgba(0,0,0,"+a+")";
+  return `rgba(${(n>>16)&255},${(n>>8)&255},${n&255},${a})`;
+}
+function opacitySliderHtml(id,val01,color){
+  return `<div class="op-wrap" style="background-image:linear-gradient(90deg,${hexToRgba(color,0)},${hexToRgba(color,1)}),repeating-conic-gradient(#cfcfcf 0% 25%,#ffffff 0% 50%);background-size:100% 100%,14px 14px"><input type="range" class="wedge-input" id="${id}" min="5" max="100" step="1" value="${Math.round((val01==null?1:val01)*100)}"></div>`;
+}
+function hexToHsv(hex){
+  const n=parseInt(String(hex||"#1A1A1E").replace("#",""),16)||0;
+  const r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;let h=0;
+  if(d){if(mx===r)h=((g-b)/d)%6;else if(mx===g)h=(b-r)/d+2;else h=(r-g)/d+4;h*=60;if(h<0)h+=360;}
+  return{h,s:mx?d/mx:0,v:mx};
+}
+function hsvToHex(h,s,v){
+  const c=v*s,x=c*(1-Math.abs(h/60%2-1)),m=v-c;let r=0,g=0,b=0;
+  if(h<60)[r,g,b]=[c,x,0];else if(h<120)[r,g,b]=[x,c,0];else if(h<180)[r,g,b]=[0,c,x];else if(h<240)[r,g,b]=[0,x,c];else if(h<300)[r,g,b]=[x,0,c];else[r,g,b]=[c,0,x];
+  const to=n=>Math.round((n+m)*255).toString(16).padStart(2,"0");
+  return("#"+to(r)+to(g)+to(b)).toUpperCase();
+}
+function openCustomColorPicker(initial,onPick,onBack){
+  let{h,s,v}=hexToHsv(initial);
+  const card=openModal(`<button class="pk-circle" id="hsvBack" title="返回" style="margin-bottom:12px;font-size:22px">‹</button>
+    <div class="hsv-wrap"><div class="hsv-sv" id="hsvSv"><div class="hsv-thumb" id="hsvSvThumb"></div></div><div class="hsv-hue" id="hsvHue"><div class="hsv-thumb" id="hsvHueThumb"></div></div></div>
+    <div class="hsv-foot"><div class="hsv-prev" id="hsvPrev"></div><input class="hsv-hex" id="hsvHex" maxlength="7" spellcheck="false"></div>`);
+  const sv=card.querySelector("#hsvSv"),svT=card.querySelector("#hsvSvThumb"),hue=card.querySelector("#hsvHue"),hueT=card.querySelector("#hsvHueThumb"),prev=card.querySelector("#hsvPrev"),hexInp=card.querySelector("#hsvHex");
+  const clamp01=x=>Math.max(0,Math.min(1,x));
+  function render(){
+    const hex=hsvToHex(h,s,v);
+    sv.style.background=`linear-gradient(to bottom,transparent,#000),linear-gradient(90deg,#fff,hsl(${h},100%,50%))`;
+    svT.style.left=(s*100)+"%";svT.style.top=((1-v)*100)+"%";
+    hueT.style.top=(h/360*100)+"%";prev.style.background=hex;
+    if(document.activeElement!==hexInp)hexInp.value=hex;
+    onPick(hex);
+  }
+  function drag(el,fn){
+    let down=false;
+    el.addEventListener("pointerdown",e=>{down=true;try{el.setPointerCapture(e.pointerId);}catch(_){}fn(e);});
+    el.addEventListener("pointermove",e=>{if(down)fn(e);});
+    el.addEventListener("pointerup",()=>{down=false;});
+    el.addEventListener("pointercancel",()=>{down=false;});
+  }
+  drag(sv,e=>{const r=sv.getBoundingClientRect();s=clamp01((e.clientX-r.left)/r.width);v=1-clamp01((e.clientY-r.top)/r.height);render();});
+  drag(hue,e=>{const r=hue.getBoundingClientRect();h=clamp01((e.clientY-r.top)/r.height)*360;render();});
+  hexInp.addEventListener("change",()=>{
+    const m=hexInp.value.trim().match(/^#?[0-9a-fA-F]{6}$/);
+    if(m){const o=hexToHsv(m[0].startsWith("#")?m[0]:"#"+m[0]);h=o.h;s=o.s;v=o.v;render();}
+    else hexInp.value=hsvToHex(h,s,v);
+  });
+  card.querySelector("#hsvBack").onclick=()=>{if(onBack)onBack();else closeModal();};
+  render();
+}
+function starSvg(fav){
+  return `<svg width="23" height="23" viewBox="0 0 24 24" fill="${fav?"#F5B90D":"none"}" stroke="${fav?"#F5B90D":"currentColor"}" stroke-width="1.8" stroke-linejoin="round"><path d="m12 3.2 2.7 5.4 6 .9-4.3 4.2 1 5.9-5.4-2.8-5.4 2.8 1-5.9L3.3 9.5l6-.9z"/></svg>`;
+}
+function openPenSettings(penType){
+  const eng=handEngine;if(!eng)return;
+  const hp=handPrefs();
+  let curPen=penType||eng.penType;
+  const NIBS=[["ballpoint","圆珠笔尖"],["fountain","钢笔尖"],["marker","勾线笔"],["brush","秀丽笔尖"]];
+  const card=openModal(`<div class="pen-set-head"><span style="width:42px"></span><h3 style="flex:1;text-align:center;margin:0" id="penSetTitle"></h3><button type="button" class="pk-circle star-btn" id="penFavBtn" title="收藏这支笔到工具栏"></button></div>
+    <div class="nib-row" id="nibRow">${NIBS.map(([k,nm])=>`<button type="button" data-nib="${k}" class="nib-btn" title="${nm}">${PEN_SVGS[k]}<span>${nm}</span></button>`).join("")}</div>
+    <div class="pen-row"><span class="pen-val" id="penWidthVal"></span>${taperedSliderHtml("penWidth",1,26,eng.width)}</div>
+    <div class="pen-row"><span class="pen-val" id="penOpacityVal"></span><span id="penOpacityWrap" style="flex:1;display:flex">${opacitySliderHtml("penOpacity",eng.opacity,eng.color)}</span></div>
+    <div id="penRoundBox"></div>
+    <div class="pen-colors" id="penColors"></div>
+    <div id="penSwitches"></div>`);
+  card.classList.add("picker-card");
+  function drawStar(){
+    const fav=(hp.favoritePens||[]).includes(curPen);
+    const b=card.querySelector("#penFavBtn");b.innerHTML=starSvg(fav);b.classList.toggle("fav",fav);
+  }
+  function drawNibs(){
+    card.querySelectorAll("[data-nib]").forEach(bb=>bb.classList.toggle("on",bb.dataset.nib===curPen));
+    card.querySelector("#penSetTitle").textContent=PEN_NAMES[curPen]||"钢笔";
+  }
+  function refreshOpacity(){
+    const w=card.querySelector("#penOpacityWrap");
+    if(w)w.innerHTML=opacitySliderHtml("penOpacity",eng.opacity,eng.color);
+    const inp=card.querySelector("#penOpacity"),lab=card.querySelector("#penOpacityVal");
+    if(lab)lab.textContent=Math.round(eng.opacity*100)+"%";
+    if(inp)inp.oninput=e=>{eng.opacity=+e.target.value/100;if(lab)lab.textContent=e.target.value+"%";saveHandPrefs();};
+  }
+  function renderColors(){
+    const wrap=card.querySelector("#penColors");
+    const sel=String(eng.color).toLowerCase();
+    wrap.innerHTML=`<button type="button" class="pen-cdot rainbow" data-ccolor="custom" title="自定义颜色"></button>`+
+      PEN_PALETTE.map(c=>{
+        const on=c.toLowerCase()===sel;
+        return `<button type="button" class="pen-cdot" data-ccolor="${c}" title="${c}" style="${on?`border:5px solid ${c};background:var(--card)`:`background:${c}`}"></button>`;
+      }).join("");
+    wrap.querySelectorAll("[data-ccolor]").forEach(bb=>bb.onclick=()=>{
+      if(bb.dataset.ccolor==="custom"){
+        openCustomColorPicker(eng.color,hex=>{setHandColor(hex);renderColors();refreshOpacity();},()=>openPenSettings(curPen));
+      }else{setHandColor(bb.dataset.ccolor);renderColors();refreshOpacity();}
+    });
+  }
+  function drawRound(){
+    const box=card.querySelector("#penRoundBox");
+    if(curPen!=="brush"){box.innerHTML="";return;}
+    box.innerHTML=`<div class="pen-row"><span class="pen-lab">圆润度</span><span class="pen-val" style="margin-left:auto" id="penRoundVal">${Math.round(eng.roundness)}%</span></div><input type="range" id="penRound" min="0" max="100" value="${Math.round(eng.roundness)}" style="width:100%;accent-color:var(--accent)">`;
+    const inp=box.querySelector("#penRound"),lab=box.querySelector("#penRoundVal");
+    inp.oninput=e=>{eng.roundness=+e.target.value;lab.textContent=e.target.value+"%";saveHandPrefs();};
+  }
+  function drawSwitches(){
+    const box=card.querySelector("#penSwitches");
+    let html="";
+    if(curPen!=="pencil")html+=switchHtml("penSmooth",eng.smoothOnPause,"一笔停顿成形");
+    html+=switchHtml("penFavBar",hp.favBar,"显示收藏工具栏");
+    box.innerHTML=html;
+    bindSwitch(card,"penSmooth",v=>{eng.smoothOnPause=v;saveHandPrefs();});
+    bindSwitch(card,"penFavBar",v=>{hp.favBar=v;saveLocal();renderFavRail();});
+  }
+  function switchPen(k){
+    curPen=k;eng.penType=k;
+    eng.opacity=(hp.opacityByPen&&hp.opacityByPen[k]!=null)?hp.opacityByPen[k]:1;
+    $$("#penGroup [data-pen]").forEach(x=>x.classList.toggle("on",x.dataset.pen===k));
+    drawNibs();drawStar();drawRound();drawSwitches();refreshOpacity();
+  }
+  card.querySelectorAll("[data-nib]").forEach(bb=>bb.onclick=()=>switchPen(bb.dataset.nib));
+  card.querySelector("#penFavBtn").onclick=()=>{
+    const i=hp.favoritePens.indexOf(curPen);
+    if(i>=0)hp.favoritePens.splice(i,1);else hp.favoritePens.push(curPen);
+    saveLocal();drawStar();renderFavRail();
+    toast(i>=0?"已取消收藏":"已收藏到工具栏");
+  };
+  const wInp=card.querySelector("#penWidth"),wLab=card.querySelector("#penWidthVal");
+  wLab.textContent=eng.width;
+  wInp.oninput=e=>{eng.width=+e.target.value;wLab.textContent=e.target.value;const tw=$("#handWidth");if(tw)tw.value=e.target.value;const tv=$("#handWidthVal");if(tv)tv.textContent=e.target.value;};
+  drawNibs();drawStar();drawRound();drawSwitches();renderColors();refreshOpacity();
+}
+function openEraserSettings(){
+  const eng=handEngine;if(!eng)return;
+  const card=openModal(`<div class="pen-set-head"><span style="width:42px"></span><h3 style="flex:1;text-align:center;margin:0">橡皮擦</h3><span style="width:42px"></span></div>
+    <div class="pen-row"><span class="pen-val" id="erSizeVal">${eng.eraserSize}</span>${taperedSliderHtml("erSize",10,90,eng.eraserSize)}</div>
+    <div>${switchHtml("erWhole",eng.eraseWhole,"擦除整个笔划")}${switchHtml("erMarker",eng.eraseMarkerOnly,"仅擦除荧光笔")}</div>
+    <button class="btn" id="erClear" style="width:100%;color:var(--accent);margin-top:16px;background:var(--card2);border-style:none">清空笔划</button>`);
+  card.classList.add("picker-card");
+  const inp=card.querySelector("#erSize"),lab=card.querySelector("#erSizeVal");
+  inp.oninput=e=>{eng.eraserSize=+e.target.value;lab.textContent=e.target.value;saveHandPrefs();};
+  bindSwitch(card,"erWhole",v=>{eng.eraseWhole=v;saveHandPrefs();});
+  bindSwitch(card,"erMarker",v=>{eng.eraseMarkerOnly=v;saveHandPrefs();});
+  card.querySelector("#erClear").onclick=async()=>{
+    closeModal();
+    if(await confirmModal("清空笔划？","将删除本页所有手写笔划（文字框与图片保留），可用撤销恢复。","清空笔划"))eng.clearStrokes();
+  };
+}
+function openLassoSettings(){
+  const eng=handEngine;if(!eng)return;const inc=eng.lassoInclude;
+  const card=openModal(`<div class="pen-set-head"><span style="width:42px"></span><h3 style="flex:1;text-align:center;margin:0">套索</h3><span style="width:42px"></span></div>
+    <div class="m-sub" style="text-align:center">关闭后，套索框选将忽略对应内容</div>
+    <div>${switchHtml("lsImage",inc.image!==false,"图像")}${switchHtml("lsText",inc.text!==false,"文本框")}${switchHtml("lsShape",inc.shape!==false,"附件")}</div>`);
+  card.classList.add("picker-card");
+  bindSwitch(card,"lsImage",v=>{eng.lassoInclude.image=v;saveHandPrefs();});
+  bindSwitch(card,"lsText",v=>{eng.lassoInclude.text=v;saveHandPrefs();});
+  bindSwitch(card,"lsShape",v=>{eng.lassoInclude.shape=v;saveHandPrefs();});
+}
+function renderFavRail(){
+  const rail=$("#favRail");if(!rail)return;
+  const hp=handPrefs();
+  const show=!!hp.favBar&&!hp.toolbarRail;
+  rail.classList.toggle("hidden",!show);
+  if(!show)return;
+  const pens=(hp.favoritePens||[]).filter(pt=>PEN_SVGS[pt]);
+  rail.innerHTML=(pens.length?pens.map(pt=>`<button class="fav-pen ${handEngine&&handEngine.penType===pt?"on":""}" data-favpen="${pt}" title="切换为${PEN_NAMES[pt]||pt}">${PEN_SVGS[pt]}</button>`).join(""):"")+
+    (pens.length?'<div class="fav-sep"></div>':"")+
+    PEN_PALETTE.map(c=>`<button class="fav-cdot" data-favcolor="${c}" title="${c}" style="background:${c}"></button>`).join("");
+}
 function ensureHandEngine(){
   if(handEngine)return handEngine;
   const cv=$("#handCanvas");
@@ -969,15 +1177,31 @@ function ensureHandEngine(){
   $("#handColorGroup").innerHTML=HAND_COLORS.map((c,i)=>`<button class="color-dot ${i===0?"on":""}" data-hc="${c}" style="background:${c}" title="${c}"></button>`).join("")+`<input type="color" id="handCustomColor" value="#1a1a1e" title="自定义颜色">`;
   $$("#handColorGroup [data-hc]").forEach(b=>b.onclick=()=>setHandColor(b.dataset.hc,b));
   $("#handCustomColor").addEventListener("input",e=>setHandColor(e.target.value,null));
-  $$("#penGroup [data-pen]").forEach(b=>b.onclick=()=>{$$("#penGroup [data-pen]").forEach(x=>x.classList.toggle("on",x===b));handEngine.penType=b.dataset.pen;setHandTool("draw");});
-  $$("#handToolGroup [data-htool]").forEach(b=>b.onclick=()=>setHandTool(b.dataset.htool));
+  $$("#penGroup [data-pen]").forEach(b=>b.onclick=()=>{
+    if(b.classList.contains("on")){openPenSettings(b.dataset.pen);return;}
+    $$("#penGroup [data-pen]").forEach(x=>x.classList.toggle("on",x===b));
+    handEngine.penType=b.dataset.pen;
+    const _hp=handPrefs();handEngine.opacity=(_hp.opacityByPen&&_hp.opacityByPen[b.dataset.pen]!=null)?_hp.opacityByPen[b.dataset.pen]:1;
+    setHandTool("draw");renderFavRail();
+  });
+  $$("#handToolGroup [data-htool]").forEach(b=>b.onclick=()=>{
+    const t=b.dataset.htool;
+    if(b.classList.contains("on")&&t==="eraser"){openEraserSettings();return;}
+    if(b.classList.contains("on")&&t==="lasso"){openLassoSettings();return;}
+    if(b.classList.contains("on")&&t==="draw"){openPenSettings(handEngine.penType);return;}
+    setHandTool(t);
+  });
   $$("#shapeGroup [data-shape]").forEach(b=>b.onclick=()=>{$$("#shapeGroup [data-shape]").forEach(x=>x.classList.toggle("on",x===b));handEngine.shape=b.dataset.shape;});
   $("#handWidth").oninput=e=>{handEngine.width=+e.target.value;$("#handWidthVal").textContent=e.target.value;};
   $("#handPaperSel").onchange=e=>{handEngine.setPaper(e.target.value);};
-  $("#handColorBtn").onclick=e=>{
-    openMenuNear(e.currentTarget,HAND_COLORS.map(c=>({label:c,icon:`<span style="width:18px;height:18px;border-radius:50%;background:${c};border:1.5px solid var(--line);display:inline-block"></span>`,fn:()=>setHandColor(c)})));
-  };
+  $("#handColorBtn").onclick=()=>openPenSettings(handEngine.penType);
   $("#handPatternBtn").onclick=()=>openPaperSheetForPage();
+  $("#handRailBtn").onclick=()=>{const hp=handPrefs();hp.toolbarRail=!hp.toolbarRail;saveLocal();applyHandPrefsToEngine();toast(hp.toolbarRail?"工具栏已移到左侧竖排":"工具栏已移到顶部");};
+  $("#favRail").addEventListener("click",e=>{
+    const pb=e.target.closest("[data-favpen]");
+    if(pb){const t=pb.dataset.favpen;handEngine.penType=t;const _hp=handPrefs();handEngine.opacity=(_hp.opacityByPen&&_hp.opacityByPen[t]!=null)?_hp.opacityByPen[t]:1;$$("#penGroup [data-pen]").forEach(x=>x.classList.toggle("on",x.dataset.pen===t));setHandTool("draw");renderFavRail();return;}
+    const cb=e.target.closest("[data-favcolor]");if(cb)setHandColor(cb.dataset.favcolor);
+  });
   $("#handOcrBtn").onclick=()=>handOcr();
   $("#handMicBtn").onclick=()=>handVoiceInput();
   $("#handZoomBtn").onclick=e=>{
@@ -1019,6 +1243,7 @@ function setHandTool(t){
 function showHandPage(p){
   const eng=ensureHandEngine();
   eng.loadPage(p);
+  applyHandPrefsToEngine();
   $("#handPaperSel").value=p.paper||"blank";
   applyHandZoom();
   if(!p.thumb&&(p.strokes.length||p.items.length)){try{p.thumb=eng.thumb();}catch(e){}}

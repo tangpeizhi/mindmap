@@ -31,6 +31,9 @@ class HandEngine{
     this.color="#1a1a1e"; this.width=6;
     this.drawing=false; this.cur=null; this.paper=page.paper||"blank";
     this.txtSize=32; this.txtBold=false; this.txtItalic=false; this.txtUnderline=false; this.txtColor="#1a1a1e";
+    this.opacity=1; this.roundness=30; this.smoothOnPause=true;
+    this.eraserSize=34; this.eraseWhole=true; this.eraseMarkerOnly=false;
+    this.lassoInclude={image:true,text:true,shape:true};
     this.selStrokes=new Set(); this.selItems=new Set();
     this.lassoRect=null; this.draggingSel=null; this.shapePreview=null;
     this.undoStack=[]; this.redoStack=[];
@@ -61,6 +64,7 @@ class HandEngine{
   undo(){if(!this.undoStack.length)return;const s=this.undoStack.pop();this.redoStack.push(this.snapshot());const d=JSON.parse(s);this.page.strokes=d.s;this.page.items=d.i;this.clearSel();this.render();this.onChange();}
   redo(){if(!this.redoStack.length)return;const s=this.redoStack.pop();this.undoStack.push(this.snapshot());const d=JSON.parse(s);this.page.strokes=d.s;this.page.items=d.i;this.clearSel();this.render();this.onChange();}
   clearPage(){if(!this.page.strokes.length&&!this.page.items.length)return;this.beginHistory();this.page.strokes=[];this.page.items=[];this.clearSel();this.endHistory();this.render();}
+  clearStrokes(){if(!this.page.strokes.length)return;this.beginHistory();this.page.strokes=[];this.clearSel();this.endHistory();this.render();}
   setPaper(p){this.paper=p;this.page.paper=p;this.render();this.onChange();}
   setTool(t){this.tool=t;this.cv.className=t==="lasso"?"lasso":t==="eraser"?"eraser":"";if(t!=="lasso")this.clearSel();this.render();}
   clearSel(){this.selStrokes.clear();this.selItems.clear();this.onSelection(false);}
@@ -83,7 +87,7 @@ class HandEngine{
       // 点中已选区域 -> 移动；点中图片/文本 -> 选中它；否则拉新的套索框
       const hitStage=this.hitSelection(p);
       if(hitStage){this.draggingSel={start:p,orig:this.captureSel()};return;}
-      const hitItem=this.page.items.find(it=>this.itemHit(it,p));
+      const hitItem=this.page.items.find(it=>this.lassoItemOK(it)&&this.itemHit(it,p));
       this.clearSel();
       if(hitItem){this.selItems.add(hitItem.id);this.draggingSel={start:p,orig:this.captureSel()};this.onSelection(true);this.render();return;}
       this.lassoRect={x0:p.x,y0:p.y,x1:p.x,y1:p.y}; this.draggingSel=null; return;
@@ -99,7 +103,7 @@ class HandEngine{
     // 书写
     this.drawing=true;
     const t=PEN_TYPES[this.penType]||PEN_TYPES.fountain;
-    this.cur={id:uid(),pen:this.penType,color:this.color,width:this.width*t.wMul,alpha:t.alpha,comp:t.comp,
+    this.cur={id:uid(),pen:this.penType,color:this.color,width:this.width*t.wMul,alpha:+(t.alpha*(this.opacity==null?1:this.opacity)).toFixed(2),comp:t.comp,round:this.roundness||30,
       points:[[p.x,p.y,e.pressure||0.6]]};
     this.page.strokes.push(this.cur); this.render();
   }
@@ -120,6 +124,17 @@ class HandEngine{
     let pr=e.pressure||0.6; if(!pr||pr===0.5)pr=Math.max(.25,Math.min(1,10/Math.max(dist,4)));
     this.cur.points.push([p.x,p.y,+pr.toFixed(2)]); this.render();
   }
+  smoothStroke(st){
+    let pts=st.points;
+    for(let it=0;it<2;it++){
+      const out=[pts[0]];
+      for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];
+        out.push([a[0]*0.75+b[0]*0.25,a[1]*0.75+b[1]*0.25,a[2]]);
+        out.push([a[0]*0.25+b[0]*0.75,a[1]*0.25+b[1]*0.75,b[2]]);}
+      out.push(pts[pts.length-1]);pts=out;
+    }
+    st.points=pts;
+  }
   up(e){
     if(this.tool==="lasso"){
       if(this.lassoRect){this.finishLasso();this._beforeSnap=null;return;}
@@ -133,15 +148,34 @@ class HandEngine{
     }
     if(this.drawing){this.drawing=false;const c=this.cur;this.cur=null;
       if(c&&c.points.length<2)this.page.strokes.pop();
+      else if(c&&this.smoothOnPause&&c.points.length>4)this.smoothStroke(c);
       this.endHistory();this.render();}
   }
   eraseAt(p){
-    const R=Math.max(14,this.width*2.2);let changed=false;
-    this.page.strokes=this.page.strokes.filter(st=>{
-      const hit=st.points.some(pt=>Math.hypot(pt[0]-p.x,pt[1]-p.y)<R);
-      if(hit)changed=true; return !hit;});
+    const R=Math.max(8,this.eraserSize||34);
+    let changed=false;
+    const near=pt=>Math.hypot(pt[0]-p.x,pt[1]-p.y)<R;
+    const hitTest=st=>st.points.some(near);
+    if(this.eraseWhole){
+      this.page.strokes=this.page.strokes.filter(st=>{
+        if(this.eraseMarkerOnly&&st.pen!=="marker")return true;
+        const hit=hitTest(st);if(hit)changed=true;return !hit;});
+    }else{
+      const next=[];
+      this.page.strokes.forEach(st=>{
+        if(this.eraseMarkerOnly&&st.pen!=="marker"){next.push(st);return;}
+        if(!hitTest(st)){next.push(st);return;}
+        changed=true;
+        let run=[];
+        const flush=()=>{if(run.length>=2){const c=JSON.parse(JSON.stringify(st));c.id=uid();c.points=run.slice();next.push(c);}run=[];};
+        st.points.forEach(pt=>{if(near(pt))flush();else run.push(pt);});
+        flush();
+      });
+      this.page.strokes=next;
+    }
     if(changed){this.selStrokes.clear();this.render();}
   }
+
   /* ---------- 套索 ---------- */
   finishLasso(){
     const r=this.lassoRect;this.lassoRect=null;
@@ -149,10 +183,17 @@ class HandEngine{
     this.clearSel();
     if(x1-x0>6&&y1-y0>6){
       this.page.strokes.forEach(st=>{if(st.points.some(pt=>pt[0]>=x0&&pt[0]<=x1&&pt[1]>=y0&&pt[1]<=y1))this.selStrokes.add(st.id);});
-      this.page.items.forEach(it=>{if(this.itemHit(it,{x:(x0+x1)/2,y:(y0+y1)/2},true)||this.itemCenterIn(it,x0,x1,y0,y1))this.selItems.add(it.id);});
+      this.page.items.forEach(it=>{if(this.lassoItemOK(it)&&(this.itemHit(it,{x:(x0+x1)/2,y:(y0+y1)/2},true)||this.itemCenterIn(it,x0,x1,y0,y1)))this.selItems.add(it.id);});
       if(this.selStrokes.size||this.selItems.size)this.onSelection(true);
     }
     this.render();
+  }
+  lassoItemOK(it){
+    const inc=this.lassoInclude||{};
+    if(it.type==="text")return inc.text!==false;
+    if(it.type==="image")return inc.image!==false;
+    if(it.type==="shape")return inc.shape!==false;
+    return true;
   }
   itemBBox(it){
     if(it.type==="text"){const lines=String(it.text).split("\n");return{x:it.x,y:it.y-it.size,w:Math.max(...lines.map(l=>l.length))*(it.size*0.62),h:lines.length*it.size*1.25};}
@@ -275,6 +316,10 @@ class HandEngine{
         const pr=pts[i][2]||.6;ctx.lineWidth=Math.max(.8,st.width*(.45+pr*1.1));
         ctx.beginPath();ctx.moveTo(pts[i-1][0],pts[i-1][1]);ctx.lineTo(pts[i][0],pts[i][1]);ctx.stroke();
       }
+    }else if(st.pen==="brush"&&(st.round==null?30:st.round)<25){
+      ctx.lineWidth=st.width;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
+      for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i][0],pts[i][1]);
+      ctx.stroke();
     }else{
       ctx.lineWidth=st.width;ctx.beginPath();ctx.moveTo(pts[0][0],pts[0][1]);
       for(let i=1;i<pts.length-1;i++){const mx=(pts[i][0]+pts[i+1][0])/2,my=(pts[i][1]+pts[i+1][1])/2;ctx.quadraticCurveTo(pts[i][0],pts[i][1],mx,my);}
